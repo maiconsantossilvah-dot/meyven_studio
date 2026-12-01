@@ -1,0 +1,15 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "meyven-game-search",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-01-10",
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:5173",
+    "FIREBASE_PROJECT_ID": "seu-projeto-firebase",
+    "OWNER_UID": ""
+  },
+  "ratelimits": [
+    { "name": "LIMIT_IP", "namespace_id": "96001", "simple": { "limit": 60, "period": 60 } },
+    { "name": "LIMIT_OWNER", "namespace_id": "96002", "simple": { "limit": 20, "period": 60 } }
+  ]
+}

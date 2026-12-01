@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    function owner(uid) {
+      return signedInAs(uid)
+        && exists(/databases/$(database)/documents/owners/$(uid));
+    }
+    function text(value, maximum) {
+      return value is string && value.size() <= maximum;
+    }
+    function title(value, maximum) {
+      return text(value, maximum) && value.size() > 0;
+    }
+    function date(value) {
+      return text(value, 10) && (value == '' || value.matches('^(20|21)[0-9]{2}-[0-9]{2}-[0-9]{2}$'));
+    }
+    function game(value) {
+      return value == null || (value is map
+        && value.keys().hasAll(['id', 'name', 'image', 'year', 'source'])
+        && value.keys().hasOnly(['id', 'name', 'image', 'year', 'source'])
+        && (value.id is int || value.id == null)
+        && title(value.name, 300) && text(value.image, 1800) && text(value.year, 4)
+        && value.source in ['RAWG', 'Steam', 'Manual']);
+    }
+    function video(value) {
+      let fields = ['id', 'title', 'game', 'cover', 'concept', 'notes', 'references',
+        'priority', 'stage', 'date', 'start', 'review', 'script', 'thumbnail',
+        'description', 'youtube', 'tasks', 'createdAt'];
+      return value.keys().hasOnly(fields) && value.keys().hasAll(fields)
+        && title(value.title, 180) && game(value.game) && text(value.cover, 1800)
+        && text(value.concept, 12000) && text(value.notes, 30000) && text(value.references, 12000)
+        && value.priority in ['alta', 'media', 'baixa']
+        && value.stage in ['ideias', 'planejamento', 'producao', 'edicao', 'revisao', 'agendados', 'publicados']
+        && date(value.date) && date(value.start) && date(value.review)
+        && text(value.script, 200000) && text(value.thumbnail, 30000)
+        && text(value.description, 5000) && text(value.youtube, 1800)
+        && value.tasks is list && value.tasks.size() <= 150 && value.createdAt is int;
+    }
+    function editorialEvent(value) {
+      let fields = ['id', 'title', 'kind', 'date', 'time', 'videoId', 'notes'];
+      return value.keys().hasOnly(fields) && value.keys().hasAll(fields)
+        && title(value.title, 180) && date(value.date) && value.date != ''
+        && text(value.time, 5) && (value.time == '' || value.time.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$'))
+        && value.kind in ['pesquisa', 'roteiro', 'gravacao', 'edicao', 'publicacao', 'analise']
+        && text(value.videoId, 128) && text(value.notes, 12000);
+    }
+    function notebook(value) {
+      let fields = ['id', 'title', 'content', 'updatedAt'];
+      return value.keys().hasOnly(fields) && value.keys().hasAll(fields)
+        && title(value.title, 180) && text(value.content, 100000) && value.updatedAt is int;
+    }
+
+    match /owners/{uid} {
+      allow get: if signedInAs(uid);
+    }
+    match /users/{uid} {
+      match /videos/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.id == id && video(request.resource.data);
+      }
+      match /events/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.id == id && editorialEvent(request.resource.data);
+      }
+      match /notes/{id} {
+        allow read, delete: if owner(uid);
+        allow create, update: if owner(uid) && request.resource.data.id == id && notebook(request.resource.data);
+      }
+      match /meta/settings {
+        allow get: if owner(uid);
+        allow create: if owner(uid) && request.resource.data == {'seeded': true};
+      }
+    }
+  }
+}
