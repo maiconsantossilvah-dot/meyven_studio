@@ -103,7 +103,6 @@ kbd { background: #222; border: 1px solid #313131; color: #b4b4bc; padding: 1px 
 .section-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
 .section-heading h2, .side-panel h2, .editor-panel h2 { font-size: 1.11rem; font-weight: 680; line-height: 1.3; letter-spacing: -.028em; }
 .section-heading p { margin-top: 3px; color: var(--muted); font-size: .77rem; }
-.heading-actions { display: flex; align-items: center; gap: 7px; }
 .metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin-bottom: 30px; }
 .metric { min-width: 0; padding: 14px 14px 13px; border: 1px solid var(--edge); border-radius: 11px; background: var(--surface); transition: border-color .16s, background .16s; }
 .metric:hover { border-color: #3f443f; background: #161916; }
@@ -124,24 +123,44 @@ kbd { background: #222; border: 1px solid #313131; color: #b4b4bc; padding: 1px 
 
 .dashboard-content { display: grid; grid-template-columns: minmax(0, 1fr) 285px; gap: 22px; align-items: start; }
 .dashboard-rail { display: grid; gap: 15px; min-width: 0; }
-.board-section { min-width: 0; }
+.board-section { min-width: 0; container: production-board / inline-size; }
 .board-heading { min-height: 47px; }
-.board-arrows { display: flex; gap: 3px; }
-.board-arrows .icon-button { width: 30px; height: 35px; background: #151515; border-color: var(--edge); }
-.board-arrows .icon-button:hover { background: #232323; }
-.board-scroll { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(229px, 1fr); gap: 13px; overflow-x: auto; overscroll-behavior-inline: contain; align-items: stretch; padding: 0 0 11px; scroll-snap-type: x proximity; scrollbar-color: #343434 transparent; }
-.board-compact .board-scroll { grid-auto-columns: calc((100% - 26px) / 3); }
-.board-column { border: 1px solid #252525; border-radius: 11px; padding: 9px; background: #111; min-width: 0; min-height: 390px; scroll-snap-align: start; transition: background .16s, border-color .16s; }
+.board-lanes { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.board-column { border: 1px solid #252525; border-radius: 11px; padding: 9px; background: #111; min-width: 0; transition: background .16s, border-color .16s; }
 .board-column.drop-over { background: #16231a; border-color: #44905b; }
 .column-heading { display: flex; align-items: center; justify-content: space-between; gap: 3px; margin: 0 0 8px; padding-top: 0; }
 .column-heading > div { display: flex; align-items: center; gap: 7px; min-width: 0; }
 .column-heading h3 { font-size: .82rem; font-weight: 650; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .stage-dot { width: 7px; height: 7px; background: currentColor; border-radius: 50%; margin-left: 3px; flex: 0 0 auto; }
 .column-count { font-variant-numeric: tabular-nums; display: grid; place-items: center; min-width: 20px; height: 19px; border-radius: 5px; padding: 0 4px; margin-left: 1px; font-size: .69rem; color: currentColor; background: var(--tone-bg); }
-.column-heading .icon-button { width: 29px; }
-.column-cards { display: grid; gap: 10px; }
-.column-empty { color: var(--subtle); padding: 22px 5px 9px; font-size: .76rem; text-align: center; }
-.add-to-column { justify-content: flex-start; min-height: 35px; font-size: .76rem; }
+.column-heading .column-actions { flex: 0 0 auto; gap: 4px; }
+.column-arrows { display: flex; gap: 2px; }
+.column-heading .icon-button { width: 34px; height: 34px; }
+.column-cards {
+  --visible-cards: 2;
+  --card-gap: 8px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - (var(--visible-cards) - 1) * var(--card-gap)) / var(--visible-cards));
+  gap: var(--card-gap);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-color: #343434 transparent;
+  scrollbar-width: thin;
+}
+.column-cards > div { min-width: 0; scroll-snap-align: start; }
+.column-cards .video-card { height: 100%; }
+.column-empty { color: var(--subtle); padding: 0 4px 4px; font-size: .76rem; }
+@container production-board (min-width: 630px) {
+  .column-cards { --visible-cards: 3; --card-gap: 10px; }
+}
+@container production-board (min-width: 880px) {
+  .column-cards { --visible-cards: 4; }
+}
+@container production-board (min-width: 1120px) {
+  .column-cards { --visible-cards: 5; }
+}
 .video-card { position: relative; min-width: 0; border: 1px solid #303030; background: var(--lift); border-radius: 9px; overflow: hidden; transition: border-color .18s, background .18s; }
 .video-card:hover { border-color: #505050; background: #202020; }
 .card-cover-link { display: block; }
@@ -374,7 +393,6 @@ button.game-result:hover { background: #282828; }
   .metric { padding-inline: 10px; }
   .metric-icon { width: 27px; height: 27px; }
   .metric-head { gap: 6px; }
-  .board-compact .board-scroll { grid-auto-columns: max(154px, calc((100% - 26px) / 3)); }
 }
 @media (max-width: 1020px) {
   .dashboard-content { grid-template-columns: minmax(0, 1fr); }
@@ -385,7 +403,6 @@ button.game-result:hover { background: #282828; }
   .metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .today-chip { display: none; }
   .detail-layout { grid-template-columns: minmax(0, 1fr); }
-  .board-compact .board-scroll { grid-auto-columns: max(181px, calc((100% - 26px) / 3)); }
 }
 @media (max-width: 720px) {
   .shell, .shell.sidebar-collapsed { display: block; }
@@ -408,12 +425,8 @@ button.game-result:hover { background: #282828; }
   .page-actions .btn { min-height: 37px; padding-inline: 8px; }
   .page-actions .btn svg { width: 15px; }
   .metrics { margin-bottom: 20px; }
-  .board-column { min-height: 285px; }
-  .board-compact .board-scroll, .board-scroll { grid-auto-columns: min(68%, 246px); }
   .board-heading { margin-bottom: 10px; }
-  .heading-actions { gap: 4px; }
   .board-full-link { padding-inline: 7px; }
-  .board-arrows .icon-button { width: 27px; }
   .network-notice { padding-inline: 13px; }
   .toast { bottom: calc(68px + env(safe-area-inset-bottom)); }
   .studio-footer { padding: 18px 0 13px; }

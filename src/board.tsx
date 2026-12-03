@@ -1,14 +1,13 @@
-import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
+import { DndContext, DragOverlay, KeyboardSensor, MouseSensor, TouchSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core'
 import { ChevronLeft, ChevronRight, GripVertical, MoreHorizontal, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { shortDate, stages, type Stage, type Video } from './model'
-import { Button, DateText, Icon, IconButton, Link, PriorityBadge, VideoCover, VideoProgress } from './ui'
+import { DateText, Icon, IconButton, Link, PriorityBadge, VideoCover, VideoProgress } from './ui'
 
 export function Board({ videos, onNew, onMove, onChoose, compact = false }: {
   videos: Video[]; onNew: (stage: Stage) => void; onMove: (id: string, stage: Stage) => void; onChoose: (video: Video) => void; compact?: boolean
 }) {
   const [active, setActive] = useState('')
-  const scroller = useRef<HTMLDivElement>(null)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 7 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 8 } }),
@@ -21,19 +20,16 @@ export function Board({ videos, onNew, onMove, onChoose, compact = false }: {
     if (target && video && target.id !== video.stage) onMove(video.id, target.id)
   }
   const dragged = videos.find((video) => video.id === active)
-  return <section className={'board-section ' + (compact ? 'board-compact' : '')} aria-label="Quadro Kanban">
+  return <section className="board-section" aria-label="Quadro Kanban">
     <div className="section-heading board-heading">
       <div><h2>Produção de vídeos</h2><p>{videos.length} {videos.length === 1 ? 'vídeo no quadro' : 'vídeos no quadro'}</p></div>
-      <div className="heading-actions">
-        {compact && <Link to="producao" className="btn btn-secondary board-full-link">Ver quadro</Link>}
-        <div className="board-arrows">
-          <IconButton icon={ChevronLeft} label="Colunas anteriores" onClick={() => scroller.current?.scrollBy({ left: -260, behavior: 'smooth' })} />
-          <IconButton icon={ChevronRight} label="Próximas colunas" onClick={() => scroller.current?.scrollBy({ left: 260, behavior: 'smooth' })} />
-        </div>
-      </div>
+      {compact && <Link to="producao" className="btn btn-secondary board-full-link">Ver quadro</Link>}
     </div>
-    <DndContext id="studio-kanban" sensors={sensors} onDragStart={(event) => setActive(String(event.active.id))} onDragCancel={() => setActive('')} onDragEnd={finish}>
-      <div className="board-scroll" ref={scroller} tabIndex={0} aria-label="Colunas de produção">
+    <DndContext id="studio-kanban" sensors={sensors} collisionDetection={(args) => {
+      const matches = pointerWithin(args)
+      return matches.length ? matches : rectIntersection(args)
+    }} onDragStart={(event) => setActive(String(event.active.id))} onDragCancel={() => setActive('')} onDragEnd={finish}>
+      <div className="board-lanes">
         {stages.map((stage) => <Column key={stage.id} stage={stage} videos={videos.filter((video) => video.stage === stage.id)} onNew={onNew} onChoose={onChoose} />)}
       </div>
       <DragOverlay dropAnimation={null}>{dragged && <div className="drag-preview"><VideoCard video={dragged} /></div>}</DragOverlay>
@@ -45,15 +41,43 @@ function Column({ stage, videos, onNew, onChoose }: {
   stage: typeof stages[number]; videos: Video[]; onNew: (stage: Stage) => void; onChoose: (video: Video) => void
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id })
-  return <section ref={setNodeRef} className={'board-column ' + (isOver ? 'drop-over' : '')} aria-label={stage.label}>
+  const strip = useRef<HTMLDivElement>(null)
+  const [scroll, setScroll] = useState({ previous: false, next: false })
+
+  function measure(cards: HTMLDivElement) {
+    const previous = cards.scrollLeft > 1
+    const next = cards.scrollWidth - cards.scrollLeft - cards.clientWidth > 1
+    setScroll((current) => current.previous === previous && current.next === next ? current : { previous, next })
+  }
+
+  useEffect(() => {
+    const cards = strip.current
+    if (!cards) return
+    measure(cards)
+    const resize = new ResizeObserver(() => measure(cards))
+    resize.observe(cards)
+    return () => resize.disconnect()
+  }, [videos.length])
+
+  function slide(direction: number) {
+    const cards = strip.current
+    if (cards) cards.scrollBy({ left: direction * cards.clientWidth, behavior: 'smooth' })
+  }
+
+  return <section ref={setNodeRef} className={'board-column' + (isOver ? ' drop-over' : '')} aria-label={stage.label}>
     <div className="column-heading"><div className={stage.tone}><i className="stage-dot" /><h3>{stage.label}</h3><span className="column-count">{videos.length}</span></div>
-      <IconButton icon={Plus} label={'Adicionar em ' + stage.label} onClick={() => onNew(stage.id)} />
+      <div className="column-actions">
+        {(scroll.previous || scroll.next) && <div className="column-arrows">
+          <IconButton icon={ChevronLeft} label={'Cartões anteriores em ' + stage.label} disabled={!scroll.previous} onClick={() => slide(-1)} />
+          <IconButton icon={ChevronRight} label={'Próximos cartões em ' + stage.label} disabled={!scroll.next} onClick={() => slide(1)} />
+        </div>}
+        <IconButton icon={Plus} label={'Adicionar em ' + stage.label} onClick={() => onNew(stage.id)} />
+      </div>
     </div>
-    <div className="column-cards">
+    {videos.length > 0 ? <div ref={strip} className="column-cards" role="group" aria-label={'Cartões de ' + stage.label}
+      tabIndex={scroll.previous || scroll.next ? 0 : undefined} onScroll={(event) => measure(event.currentTarget)}>
       {videos.map((video) => <DraggableCard key={video.id} video={video} onChoose={onChoose} />)}
-      {videos.length === 0 && <div className="column-empty">Nenhum vídeo nesta etapa.</div>}
-      <Button variant="quiet" className="add-to-column" onClick={() => onNew(stage.id)}><Icon icon={Plus} size={15} /> Adicionar vídeo</Button>
-    </div>
+    </div> : <div className="column-empty">Nenhum vídeo nesta etapa.</div>}
   </section>
 }
 

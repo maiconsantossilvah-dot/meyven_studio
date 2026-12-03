@@ -84,7 +84,50 @@ test('mantém exemplos únicos, limita a largura da página e permite mover cart
   await expect(page.getByRole('link', { name: 'Dead Cells', exact: true })).toBeVisible()
 })
 
-test('arrasta um cartão entre colunas com mouse ou toque', async ({ page, isMobile, context }) => {
+test('mostra cartões inteiros lado a lado e rola apenas a etapa', async ({ page, isMobile, context }) => {
+  await page.setViewportSize(isMobile ? { width: 383, height: 820 } : { width: 1030, height: 920 })
+  await page.goto('./')
+  const ideas = page.getByRole('region', { name: 'Ideias', exact: true })
+  const planning = page.getByRole('region', { name: 'Planejamento', exact: true })
+  const strip = ideas.getByRole('group', { name: 'Cartões de Ideias' })
+  await expect(strip.getByRole('article')).toHaveCount(3)
+  const initial = await strip.evaluate((element) => {
+    const viewport = element.getBoundingClientRect()
+    const cards = [...element.querySelectorAll('article')].map((card) => card.getBoundingClientRect())
+    return {
+      sameRow: Math.abs(cards[0].top - cards[1].top) < 1,
+      bothFit: cards.slice(0, 2).every((card) => card.left >= viewport.left - 1 && card.right <= viewport.right + 1),
+      contained: document.documentElement.scrollWidth <= window.innerWidth,
+    }
+  })
+  expect(initial).toEqual({ sameRow: true, bothFit: true, contained: true })
+  expect((await planning.boundingBox())!.y).toBeGreaterThan((await ideas.boundingBox())!.y)
+
+  if (isMobile) {
+    await strip.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const row = (await strip.boundingBox())!
+    const cdp = await context.newCDPSession(page)
+    const y = row.y + row.height / 2
+    const start = row.x + row.width - 28
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: start, y }] })
+    for (let step = 1; step <= 10; step++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start - row.width * step / 15, y }] })
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  } else {
+    await ideas.getByRole('button', { name: 'Próximos cartões em Ideias' }).click()
+  }
+  await expect.poll(() => strip.evaluate((element) => {
+    const cards = element.querySelectorAll('article')
+    const last = cards[cards.length - 1].getBoundingClientRect()
+    const viewport = element.getBoundingClientRect()
+    return last.left >= viewport.left - 1 && last.right <= viewport.right + 1
+  })).toBe(true)
+  await ideas.getByRole('button', { name: 'Cartões anteriores em Ideias' }).click()
+  await expect.poll(() => strip.evaluate((element) => element.scrollLeft)).toBe(0)
+})
+
+test('arrasta um cartão entre etapas com mouse ou toque', async ({ page, isMobile, context }) => {
   await page.goto('./#/producao')
   const handle = page.getByRole('button', { name: 'Arrastar Por que Dead Cells é tão viciante?' })
   await expect(handle).toBeVisible()
@@ -92,19 +135,19 @@ test('arrasta um cartão entre colunas com mouse ou toque', async ({ page, isMob
   const end = (await page.getByRole('region', { name: 'Planejamento', exact: true }).boundingBox())!
   const x = start.x + start.width / 2
   const y = start.y + start.height / 2
-  const destination = Math.min(page.viewportSize()!.width - 22, end.x + end.width - 23)
+  const targetY = end.y + Math.min(60, end.height / 3)
   if (isMobile) {
     const cdp = await context.newCDPSession(page)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] })
     await expect(page.locator('.drag-preview')).toBeVisible()
     for (let step = 1; step <= 8; step++) {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + (destination - x) * step / 8, y: y + step * 2 }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + (targetY - y) * step / 8 }] })
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   } else {
     await page.mouse.move(x, y)
     await page.mouse.down()
-    await page.mouse.move(destination, y + 20, { steps: 12 })
+    await page.mouse.move(x, targetY, { steps: 12 })
     await page.mouse.up()
   }
   await expect(page.getByRole('region', { name: 'Planejamento', exact: true }).getByText('Dead Cells', { exact: true })).toBeVisible()
